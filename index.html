@@ -51,6 +51,10 @@ footer a{color:inherit}
 #paste{width:100%;height:48px;margin-top:10px;font-size:1rem}
 #pasteInput{width:100%;font:inherit;font-size:1.1rem;padding:10px;margin-bottom:10px;border:2px solid var(--eq);border-radius:12px;background:var(--key);color:var(--ink)}
 #pasteBox button{margin-top:6px}
+#hist li button:first-child{padding:8px}
+#hist span,#hist strong{display:block;overflow-wrap:anywhere}
+#hist .hx{padding:0 6px 6px;font-size:.95rem;color:var(--sub);text-align:left}
+#hist .hr{padding:8px 10px;border-radius:12px;background:var(--op);font-size:1.5rem;text-align:right}
 #info{max-height:80vh;overflow-y:auto}
 #info h2{font-size:1.1rem;margin:0 0 8px}
 #info p{font-size:.95rem;overflow-wrap:anywhere}
@@ -238,7 +242,10 @@ function history(){
   $('clear').textContent=sure?'한 번 더 누르면 모두 삭제돼요':'전체 삭제';
   $('hist').replaceChildren(...log.map(([x,r],i)=>{
     const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
-    b.textContent=comma(x+' = '+r);
+    const ex=document.createElement('span'),res=document.createElement('strong');
+    ex.className='hx';ex.textContent=comma(x);
+    res.className='hr';res.textContent=comma(r);
+    b.append(ex,res);
     b.onclick=()=>recall(r);
     d.textContent='✕';d.className='del';d.setAttribute('aria-label',comma(x)+' 기록 삭제');
     d.onclick=()=>{log.splice(i,1);save()};
