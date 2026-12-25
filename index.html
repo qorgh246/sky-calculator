@@ -48,6 +48,9 @@ footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
 footer nav button{height:auto;padding:6px 2px;background:none;border-radius:6px;font-size:.85rem;text-decoration:underline}
 footer p{margin:6px 0 0}
 footer a{color:inherit}
+#paste{width:100%;height:48px;margin-top:10px;font-size:1rem}
+#pasteInput{width:100%;font:inherit;font-size:1.1rem;padding:10px;margin-bottom:10px;border:2px solid var(--eq);border-radius:12px;background:var(--key);color:var(--ink)}
+#pasteBox button{margin-top:6px}
 #info{max-height:80vh;overflow-y:auto}
 #info h2{font-size:1.1rem;margin:0 0 8px}
 #info p{font-size:.95rem;overflow-wrap:anywhere}
@@ -61,7 +64,9 @@ footer a{color:inherit}
 <div id="exp"></div>
 <div id="out" aria-live="polite">0</div>
 <div class="keys" id="keys"></div>
+<button id="paste">붙여넣기</button>
 </div>
+<dialog id="pasteBox" aria-label="붙여넣기"><p id="pasteMsg"></p><input id="pasteInput" autocomplete="off" aria-label="붙여넣을 숫자"><button id="pasteOk">넣기</button><button onclick="pasteBox.close()">닫기</button></dialog>
 <button id="toggle" aria-expanded="false"></button>
 <section id="panel" hidden>
 <ul id="hist"></ul>
@@ -147,11 +152,13 @@ function fmt([n,d]){
   if(r){out+='…';exact[out]=[a,d]}
   return (n<0n?'−':'')+out;
 }
+// 화면에 보일 때만 세 자리마다 쉼표 (소수점 아래는 그대로)
+const comma=t=>String(t).replace(/(\d+)(\.[\d…]*)?/g,(_,i,f='')=>i.replace(/\B(?=(\d{3})+$)/g,',')+f);
 function show(){
-  $('exp').textContent=e;
+  $('exp').textContent=comma(e);
   const ready=/[\d%.…]$/.test(e);
   if(!e)$('out').textContent='0';
-  else if(ready){const v=calc(e);$('out').textContent=v?fmt(v):'0으로 나눌 수 없어요'}
+  else if(ready){const v=calc(e);$('out').textContent=v?comma(fmt(v)):'0으로 나눌 수 없어요'}
 }
 function press(k){
   if(k==='C'){e="";done=false}
@@ -164,7 +171,7 @@ function press(k){
     const x=exact[r.replace('−','')];
     log=[[e,r,x?x.join('/'):''],...log].slice(0,100);
     save();
-    $('exp').textContent=e+' =';$('out').textContent=r;
+    $('exp').textContent=comma(e)+' =';$('out').textContent=comma(r);
     e=r;done=true;return;
   }
   else if('÷×−+'.includes(k)){
@@ -184,6 +191,37 @@ function press(k){
   }
   show();
 }
+// 복사해 온 글자를 계산식으로 바꿔 넣기 (숫자식이 아니면 false)
+function paste(text){
+  const t=String(text).trim()
+    .replace(/["'“”‘’₩$…]|원$/g,'')
+    .replace(/(\d),(?=\d{3}(?!\d))/g,'$1')
+    .replace(/\*|x|X/g,'×').replace(/\//g,'÷').replace(/[-–]/g,'−')
+    .replace(/\s*([÷×+−%=])\s*/g,'$1').replace(/=$/,'').trim();
+  const n='−?(\\d+(\\.\\d+)?|\\.\\d+)%?';
+  if(t.length>200||!new RegExp('^'+n+'([÷×+−]'+n+')*$').test(t))return false;
+  e=!done&&/[÷×+−]$/.test(e)?e+t:t;
+  done=false;show();return true;
+}
+function askPaste(msg){
+  $('pasteMsg').textContent=msg;$('pasteInput').value='';
+  $('pasteBox').showModal();$('pasteInput').focus();
+}
+const wrong='숫자나 계산식만 넣을 수 있어요.';
+$('paste').onclick=async()=>{
+  let text='';
+  try{text=await navigator.clipboard.readText()}catch(_){}
+  if(!text)askPaste('아래 칸을 길게 눌러 붙여넣은 뒤 "넣기"를 누르세요.');
+  else if(!paste(text))askPaste(wrong);
+};
+const submit=()=>{if(paste($('pasteInput').value))$('pasteBox').close();else $('pasteMsg').textContent=wrong};
+$('pasteOk').onclick=submit;
+$('pasteInput').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();submit()}};
+addEventListener('paste',ev=>{
+  if(document.querySelector('dialog[open]'))return;
+  ev.preventDefault();
+  if(!paste(ev.clipboardData.getData('text')))askPaste(wrong);
+});
 let sure=false;
 function save(){
   try{localStorage.setItem('calc-log',JSON.stringify(log))}catch(_){}
@@ -200,9 +238,9 @@ function history(){
   $('clear').textContent=sure?'한 번 더 누르면 모두 삭제돼요':'전체 삭제';
   $('hist').replaceChildren(...log.map(([x,r],i)=>{
     const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
-    b.textContent=x+' = '+r;
+    b.textContent=comma(x+' = '+r);
     b.onclick=()=>recall(r);
-    d.textContent='✕';d.className='del';d.setAttribute('aria-label',x+' 기록 삭제');
+    d.textContent='✕';d.className='del';d.setAttribute('aria-label',comma(x)+' 기록 삭제');
     d.onclick=()=>{log.splice(i,1);save()};
     li.append(b,d);return li;
   }));
@@ -242,6 +280,7 @@ privacy:['개인정보 처리방침',[
 '하늘 계산기는 회원가입이 없으며 이름, 연락처 등의 개인정보를 입력받지 않습니다.',
 '계산 기록(최대 100개)은 사용 중인 기기의 브라우저에만 저장되며 운영자에게 전송되지 않습니다.',
 '기록은 ✕ 버튼이나 전체 삭제로 언제든 지울 수 있습니다.',
+'붙여넣기 버튼을 누를 때만 클립보드를 읽으며, 그 내용은 전송하지 않습니다.',
 '웹사이트를 제공하는 호스팅 서비스에는 접속 기록(IP 주소 등)이 남을 수 있습니다.',
 '이메일로 문의하시면 보내주신 주소와 내용은 답변에만 사용합니다.',
 '문의: qorgh7787@gmail.com','시행일: 2026년 12월 25일']],
