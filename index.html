@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>하늘 계산기</title>
+<meta name="claude:search" content="하늘색의 밝은 계산기입니다. 버튼이나 키보드로 사칙연산과 퍼센트를 계산하고 이전 계산 기록을 보고 하나씩 또는 모두 지울 수 있습니다.">
+<style>
+:root{color-scheme:light;--bg:#e4f4fd;--card:#fff;--ink:#17405c;--sub:#54748b;--key:#f2f9fe;--op:#c5e8fb;--eq:#8fd3f8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1d3346;--card:#27445c;--ink:#eef8ff;--sub:#b5d0e3;--key:#31536e;--op:#3f6d8f;--eq:#2f7fae}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1d3346;--card:#27445c;--ink:#eef8ff;--sub:#b5d0e3;--key:#31536e;--op:#3f6d8f;--eq:#2f7fae}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:360px;margin:0 auto;padding:20px 16px}
+.calc{background:var(--card);border-radius:28px;padding:18px}
+#exp{min-height:28px;color:var(--sub);font-size:1.1rem;text-align:right;overflow-wrap:anywhere}
+#out{font-size:2.6rem;font-weight:600;text-align:right;margin:6px 0 16px;overflow-wrap:anywhere}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:var(--key);border-radius:18px;font-size:1.45rem;height:64px}
+button:active{filter:brightness(.93)}
+button:focus-visible{outline:3px solid var(--ink)}
+.op{background:var(--op)}
+.eq{background:var(--eq);grid-column:span 2}
+#hist{list-style:none;padding:0;margin:16px 0}
+#hist button{width:100%;height:auto;padding:10px 14px;margin-bottom:6px;font-size:1rem;text-align:right;background:var(--card);overflow-wrap:anywhere}
+#toggle,#clear{width:100%;height:48px;font-size:1rem;background:var(--card)}
+#toggle{margin-top:14px}
+#panel[hidden],#clear[hidden]{display:none}
+#hist{max-height:300px;overflow-y:auto;margin:10px 0}
+#hist li{display:flex;gap:6px}
+#hist li button:first-child{flex:1;min-width:0}
+#hist li .del{width:48px;flex:none;text-align:center}
+#hist .empty{justify-content:center;color:var(--sub);padding:12px}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="계산기">
+<meta name="theme-color" content="#e4f4fd">
+<style>
+#install{display:flex;align-items:center;gap:6px;margin:0 0 10px auto;height:auto;padding:8px 12px;font-size:.9rem;background:var(--card);border-radius:20px}
+#install img{width:22px;height:22px;border-radius:6px}
+#install[hidden]{display:none}
+dialog{border:0;border-radius:20px;background:var(--card);color:var(--ink);max-width:320px;padding:22px;line-height:1.7}
+dialog button{width:100%;height:48px;font-size:1rem;background:var(--eq)}
+</style>
+</head>
+<body>
+<main>
+<button id="install"><img src="icon-192.png" alt="">앱 설치</button>
+<dialog id="guide"><p id="msg"></p><button onclick="guide.close()">확인</button></dialog>
+<div class="calc">
+<div id="exp"></div>
+<div id="out" aria-live="polite">0</div>
+<div class="keys" id="keys"></div>
+</div>
+<button id="toggle" aria-expanded="false"></button>
+<section id="panel" hidden>
+<ul id="hist"></ul>
+<button id="clear">전체 삭제</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let e="",done=false,log=[];
+try{const s=JSON.parse(localStorage.getItem('calc-log'));if(Array.isArray(s))log=s}catch(_){}
+['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0','.','='].forEach(k=>{
+  const b=document.createElement('button');
+  b.textContent=k;
+  if('÷×−+%'.includes(k))b.className='op';
+  if(k==='=')b.className='eq';
+  b.onclick=()=>press(k);
+  $('keys').append(b);
+});
+function calc(s){
+  const t=s.match(/(\d+\.?\d*(e[+-]?\d+)?|\.\d+)|[÷×−+%]/g)||[];
+  let i=0;
+  const factor=()=>{
+    if(t[i]==='−'){i++;return -factor()}
+    let v=parseFloat(t[i++]),p=false;
+    while(t[i]==='%'){i++;v/=100;p=true}
+    return {v,p,valueOf(){return this.v}};
+  };
+  const term=()=>{
+    let f=factor(),v=+f,p=f.p===true;
+    while(t[i]==='×'||t[i]==='÷'){
+      const o=t[i++],n=+factor();
+      v=o==='×'?v*n:v/n;p=false;
+    }
+    return [v,p];
+  };
+  let [v]=term();
+  while(t[i]==='+'||t[i]==='−'){
+    const o=t[i++];
+    let [n,p]=term();
+    if(p)n=v*n;
+    v=o==='+'?v+n:v-n;
+  }
+  return v;
+}
+const fmt=n=>String(parseFloat(n.toPrecision(12))).replace('-','−');
+function show(){
+  $('exp').textContent=e;
+  const ready=/[\d%.]$/.test(e);
+  if(!e)$('out').textContent='0';
+  else if(ready){const v=calc(e);$('out').textContent=isFinite(v)?fmt(v):'0으로 나눌 수 없어요'}
+}
+function press(k){
+  if(k==='C'){e="";done=false}
+  else if(k==='⌫'){e=done?"":e.slice(0,-1);done=false}
+  else if(k==='='){
+    if(!/[\d%.]$/.test(e))return;
+    const v=calc(e);
+    if(!isFinite(v)){show();return}
+    const r=fmt(v);
+    log=[[e,r],...log].slice(0,100);
+    save();
+    $('exp').textContent=e+' =';$('out').textContent=r;
+    e=r;done=true;return;
+  }
+  else if('÷×−+'.includes(k)){
+    done=false;
+    if(!e){if(k==='−')e=k}
+    else if(k==='−'&&/[÷×]$/.test(e))e+=k;
+    else{const c=e.replace(/[÷×−+]+$/,'');e=c?c+k:e}
+  }
+  else if(k==='%'){if(/[\d.]$/.test(e))e+=k;done=false}
+  else{
+    if(done){e="";done=false}
+    const last=e.split(/[÷×−+]/).pop();
+    if(last.endsWith('%'))return;
+    if(k==='.'){if(last.includes('.'))return;e+=last?'.':'0.'}
+    else if(last==='0')e=e.slice(0,-1)+k;
+    else e+=k;
+  }
+  show();
+}
+let sure=false;
+function save(){
+  try{localStorage.setItem('calc-log',JSON.stringify(log))}catch(_){}
+  sure=false;history();
+}
+function recall(r){
+  if(!e){e=r;done=true}
+  else{e+=(/[÷×−+]$/.test(e)?'':'+')+r;done=false}
+  show();
+}
+function history(){
+  $('toggle').textContent=($('panel').hidden?'이전 기록 보기':'이전 기록 닫기')+' ('+log.length+')';
+  $('clear').hidden=!log.length;
+  $('clear').textContent=sure?'한 번 더 누르면 모두 삭제돼요':'전체 삭제';
+  $('hist').replaceChildren(...log.map(([x,r],i)=>{
+    const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
+    b.textContent=x+' = '+r;
+    b.onclick=()=>recall(r);
+    d.textContent='✕';d.className='del';d.setAttribute('aria-label',x+' 기록 삭제');
+    d.onclick=()=>{log.splice(i,1);save()};
+    li.append(b,d);return li;
+  }));
+  if(!log.length){const li=document.createElement('li');li.className='empty';li.textContent='저장된 기록이 없어요';$('hist').append(li)}
+}
+$('toggle').onclick=()=>{
+  $('panel').hidden=!$('panel').hidden;
+  $('toggle').setAttribute('aria-expanded',!$('panel').hidden);
+  sure=false;history();
+};
+$('clear').onclick=()=>{if(sure){log=[];save()}else{sure=true;history()}};
+history();
+addEventListener('keydown',ev=>{
+  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  const map={'/':'÷','*':'×','-':'−',Enter:'=',Backspace:'⌫',Escape:'C',Delete:'C'};
+  const k=map[ev.key]||ev.key;
+  if(/^[\d.+%=÷×−⌫C]$/.test(k)){ev.preventDefault();press(k)}
+});
+</script>
+<script>
+let deferred=null;
+const btn=$('install'),ua=navigator.userAgent;
+const isIOS=/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)btn.hidden=true;
+addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();deferred=ev});
+addEventListener('appinstalled',()=>{btn.hidden=true});
+btn.onclick=async()=>{
+  if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;return}
+  let m;
+  if(/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua))m='지금 보는 앱 안의 브라우저에서는 설치가 어려워요.<br>'+(isIOS?'Safari':'Chrome')+'에서 이 주소를 열어 주세요.';
+  else if(isIOS)m='<b>아이폰 설치 방법</b><br>1. 공유 버튼(□↑)을 누르세요<br>2. "홈 화면에 추가"를 누르세요<br>3. "추가"를 누르면 끝!';
+  else m='<b>설치 방법</b><br>1. 브라우저 메뉴(⋮)를 누르세요<br>2. "앱 설치" 또는 "홈 화면에 추가"를 누르세요<br>이미 설치했다면 홈 화면을 확인해 주세요.';
+  $('msg').innerHTML=m;$('guide').showModal();
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
