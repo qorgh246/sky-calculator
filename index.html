@@ -43,6 +43,14 @@ button:focus-visible{outline:3px solid var(--ink)}
 #install[hidden]{display:none}
 dialog{border:0;border-radius:20px;background:var(--card);color:var(--ink);max-width:320px;padding:22px;line-height:1.7}
 dialog button{width:100%;height:48px;font-size:1rem;background:var(--eq)}
+footer{margin-top:24px;text-align:center;font-size:.85rem;color:var(--sub);line-height:1.8}
+footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
+footer nav button{height:auto;padding:6px 2px;background:none;border-radius:6px;font-size:.85rem;text-decoration:underline}
+footer p{margin:6px 0 0}
+footer a{color:inherit}
+#info{max-height:80vh;overflow-y:auto}
+#info h2{font-size:1.1rem;margin:0 0 8px}
+#info p{font-size:.95rem;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -59,6 +67,16 @@ dialog button{width:100%;height:48px;font-size:1rem;background:var(--eq)}
 <ul id="hist"></ul>
 <button id="clear">전체 삭제</button>
 </section>
+<footer>
+<nav>
+<button data-doc="privacy">개인정보 처리방침</button>
+<button data-doc="security">보안 안내</button>
+<button data-doc="terms">이용약관</button>
+</nav>
+<p>문의 <a href="mailto:qorgh7787@gmail.com">qorgh7787@gmail.com</a></p>
+<p>© 2026 하늘 계산기. All rights reserved.</p>
+</footer>
+<dialog id="info" aria-labelledby="infoTitle"><h2 id="infoTitle"></h2><div id="infoBody"></div><button onclick="info.close()">확인</button></dialog>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -72,48 +90,79 @@ try{const s=JSON.parse(localStorage.getItem('calc-log'));if(Array.isArray(s))log
   b.onclick=()=>press(k);
   $('keys').append(b);
 });
+// 분수(BigInt)로 계산해서 반올림 오차가 없어요. [분자, 분모]
+const exact={};
+log.forEach(([,r,f])=>{if(f)exact[r]=f.split('/').map(BigInt)});
+const gcd=(a,b)=>{a=a<0n?-a:a;while(b)[a,b]=[b,a%b];return a||1n};
+const frac=(n,d)=>{if(d<0n){n=-n;d=-d}const g=gcd(n,d);return [n/g,d/g]};
+const add=(a,b)=>frac(a[0]*b[1]+b[0]*a[1],a[1]*b[1]);
+const neg=a=>[-a[0],a[1]];
+const mul=(a,b)=>frac(a[0]*b[0],a[1]*b[1]);
+const div=(a,b)=>{if(!b[0])throw 0;return frac(a[0]*b[1],a[1]*b[0])};
+function num(t){
+  if(t.endsWith('…'))return exact[t.replace('−','')];
+  const [m,x='0']=t.split('e'),[i,f='']=m.split('.'),k=Number(x)-f.length;
+  const n=BigInt((i||'0')+f);
+  return k<0?frac(n,10n**BigInt(-k)):[n*10n**BigInt(k),1n];
+}
 function calc(s){
-  const t=s.match(/(\d+\.?\d*(e[+-]?\d+)?|\.\d+)|[÷×−+%]/g)||[];
+  const t=s.match(/(\d+\.?\d*(e[+-]?\d+)?|\.\d+)…?|[÷×−+%]/g)||[];
   let i=0;
   const factor=()=>{
-    if(t[i]==='−'){i++;return -factor()}
-    let v=parseFloat(t[i++]),p=false;
-    while(t[i]==='%'){i++;v/=100;p=true}
-    return {v,p,valueOf(){return this.v}};
+    if(t[i]==='−'){i++;const f=factor();return {v:neg(f.v),p:f.p}}
+    let v=num(t[i++]),p=false;
+    while(t[i]==='%'){i++;v=div(v,[100n,1n]);p=true}
+    return {v,p};
   };
   const term=()=>{
-    let f=factor(),v=+f,p=f.p===true;
+    let {v,p}=factor();
     while(t[i]==='×'||t[i]==='÷'){
-      const o=t[i++],n=+factor();
-      v=o==='×'?v*n:v/n;p=false;
+      const o=t[i++],n=factor().v;
+      v=o==='×'?mul(v,n):div(v,n);p=false;
     }
-    return [v,p];
+    return {v,p};
   };
-  let [v]=term();
-  while(t[i]==='+'||t[i]==='−'){
-    const o=t[i++];
-    let [n,p]=term();
-    if(p)n=v*n;
-    v=o==='+'?v+n:v-n;
-  }
-  return v;
+  try{
+    let {v}=term();
+    while(t[i]==='+'||t[i]==='−'){
+      const o=t[i++];
+      let {v:n,p}=term();
+      if(p)n=mul(v,n);
+      v=add(v,o==='+'?n:neg(n));
+    }
+    return v;
+  }catch(_){return null}
 }
-const fmt=n=>String(parseFloat(n.toPrecision(12))).replace('-','−');
+// 끝나는 소수는 전부, 끝없는 소수는 앞부분에 …를 붙여요
+function fmt([n,d]){
+  const a=n<0n?-n:n;
+  let r=a%d,out=String(a/d),dec='',sig=a/d?out.length:0;
+  while(r&&dec.length<1000){
+    r*=10n;const q=r/d;r%=d;dec+=q;
+    if(sig||q)sig++;
+    let x=d;while(x%2n===0n)x/=2n;while(x%5n===0n)x/=5n;
+    if(x!==1n&&dec.length>=20&&sig>=20)break;
+  }
+  if(dec)out+='.'+dec;
+  if(r){out+='…';exact[out]=[a,d]}
+  return (n<0n?'−':'')+out;
+}
 function show(){
   $('exp').textContent=e;
-  const ready=/[\d%.]$/.test(e);
+  const ready=/[\d%.…]$/.test(e);
   if(!e)$('out').textContent='0';
-  else if(ready){const v=calc(e);$('out').textContent=isFinite(v)?fmt(v):'0으로 나눌 수 없어요'}
+  else if(ready){const v=calc(e);$('out').textContent=v?fmt(v):'0으로 나눌 수 없어요'}
 }
 function press(k){
   if(k==='C'){e="";done=false}
-  else if(k==='⌫'){e=done?"":e.slice(0,-1);done=false}
+  else if(k==='⌫'){e=done?"":e.replace(/(\d+\.\d+…|.)$/,'');done=false}
   else if(k==='='){
-    if(!/[\d%.]$/.test(e))return;
+    if(!/[\d%.…]$/.test(e))return;
     const v=calc(e);
-    if(!isFinite(v)){show();return}
+    if(!v){show();return}
     const r=fmt(v);
-    log=[[e,r],...log].slice(0,100);
+    const x=exact[r.replace('−','')];
+    log=[[e,r,x?x.join('/'):''],...log].slice(0,100);
     save();
     $('exp').textContent=e+' =';$('out').textContent=r;
     e=r;done=true;return;
@@ -124,11 +173,11 @@ function press(k){
     else if(k==='−'&&/[÷×]$/.test(e))e+=k;
     else{const c=e.replace(/[÷×−+]+$/,'');e=c?c+k:e}
   }
-  else if(k==='%'){if(/[\d.]$/.test(e))e+=k;done=false}
+  else if(k==='%'){if(/[\d.…]$/.test(e))e+=k;done=false}
   else{
     if(done){e="";done=false}
     const last=e.split(/[÷×−+]/).pop();
-    if(last.endsWith('%'))return;
+    if(/[%…]$/.test(last))return;
     if(k==='.'){if(last.includes('.'))return;e+=last?'.':'0.'}
     else if(last==='0')e=e.slice(0,-1)+k;
     else e+=k;
@@ -167,7 +216,7 @@ $('toggle').onclick=()=>{
 $('clear').onclick=()=>{if(sure){log=[];save()}else{sure=true;history()}};
 history();
 addEventListener('keydown',ev=>{
-  if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+  if(ev.ctrlKey||ev.metaKey||ev.altKey||document.querySelector('dialog[open]'))return;
   const map={'/':'÷','*':'×','-':'−',Enter:'=',Backspace:'⌫',Escape:'C',Delete:'C'};
   const k=map[ev.key]||ev.key;
   if(/^[\d.+%=÷×−⌫C]$/.test(k)){ev.preventDefault();press(k)}
@@ -188,6 +237,32 @@ btn.onclick=async()=>{
   else m='<b>설치 방법</b><br>1. 브라우저 메뉴(⋮)를 누르세요<br>2. "앱 설치" 또는 "홈 화면에 추가"를 누르세요<br>이미 설치했다면 홈 화면을 확인해 주세요.';
   $('msg').innerHTML=m;$('guide').showModal();
 };
+const docs={
+privacy:['개인정보 처리방침',[
+'하늘 계산기는 회원가입이 없으며 이름, 연락처 등의 개인정보를 입력받지 않습니다.',
+'계산 기록(최대 100개)은 사용 중인 기기의 브라우저에만 저장되며 운영자에게 전송되지 않습니다.',
+'기록은 ✕ 버튼이나 전체 삭제로 언제든 지울 수 있습니다.',
+'웹사이트를 제공하는 호스팅 서비스에는 접속 기록(IP 주소 등)이 남을 수 있습니다.',
+'이메일로 문의하시면 보내주신 주소와 내용은 답변에만 사용합니다.',
+'문의: qorgh7787@gmail.com','시행일: 2026년 12월 25일']],
+security:['보안 안내',[
+'계산은 모두 사용 중인 기기 안에서 처리됩니다.',
+'계산 기록은 암호화되지 않으므로, 여럿이 쓰는 기기에서는 사용 후 전체 삭제를 눌러 주세요.',
+'비밀번호나 카드번호 같은 중요한 숫자는 입력하지 마세요.',
+'보안 문제를 발견하면 qorgh7787@gmail.com 으로 알려 주세요.']],
+terms:['이용약관',[
+'하늘 계산기는 누구나 무료로 사용할 수 있습니다.',
+'끝없이 이어지는 소수는 앞부분만 보여 주고 …로 표시합니다. 금융, 세금 등 중요한 계산은 다시 확인해 주세요.',
+'브라우저 데이터를 지우면 계산 기록이 사라질 수 있습니다.',
+'서비스 내용은 사전 안내 없이 변경되거나 중단될 수 있습니다.',
+'문의: qorgh7787@gmail.com','시행일: 2026년 12월 25일']]
+};
+document.querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>{
+  const [title,lines]=docs[b.dataset.doc];
+  $('infoTitle').textContent=title;
+  $('infoBody').replaceChildren(...lines.map(t=>{const p=document.createElement('p');p.textContent=t;return p}));
+  $('info').showModal();
+});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
