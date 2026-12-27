@@ -64,6 +64,7 @@ footer a{color:inherit}
 #clear{display:block;width:auto;height:36px;margin:6px 0 0 auto;padding:0 12px;font-size:.85rem;color:var(--sub);background:none}
 #exp.editing{text-align:left}
 #hist li.on .hr,#hist li.on .hx{color:var(--ink);text-decoration:underline}
+#exp .cur+.num{background:var(--op);border-radius:4px}
 /* 약관 창: 단어 단위 줄바꿈 + 줄 길이 맞추기 */
 #info{width:calc(100% - 32px);max-width:360px;padding:22px 18px}
 #info p{margin:0 0 10px;line-height:1.6;word-break:keep-all;text-wrap:balance}
@@ -184,6 +185,7 @@ function drawExp(){
   const nodes=units.map(u=>{
     const c=document.createElement('span'),start=pos;
     c.textContent=u;
+    if(/^\d/.test(u))c.className='num';
     if(u!==',')pos+=u.replace(/,/g,'').length;
     const end=pos;
     c.onclick=ev=>{
@@ -244,6 +246,7 @@ function press(k){
     if(done){e="";done=false}
     const last=e.split(/[÷×−+]/).pop(),next=tail.split(/[÷×−+]/)[0];
     if(/[%…]$/.test(last)||next.includes('…'))return;
+    if(k!=='.'&&/^\d/.test(tail))tail=tail.slice(1); // 중간 입력은 뒤 숫자를 덮어써요
     if(k==='.'){if((last+next).includes('.'))return;e+=last?'.':'0.'}
     else if(last==='0')e=e.slice(0,-1)+k;
     else e+=k;
