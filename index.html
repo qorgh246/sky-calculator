@@ -22,15 +22,10 @@ button:focus-visible{outline:3px solid var(--ink)}
 .op{background:var(--op)}
 .eq{background:var(--eq);grid-column:span 2}
 #hist{list-style:none;padding:0;margin:16px 0}
-#hist button{width:100%;height:auto;padding:10px 14px;margin-bottom:6px;font-size:1rem;text-align:right;background:var(--card);overflow-wrap:anywhere}
 #toggle,#clear{width:100%;height:48px;font-size:1rem;background:var(--card)}
 #toggle{margin-top:14px}
 #panel[hidden],#clear[hidden]{display:none}
 #hist{max-height:300px;overflow-y:auto;margin:10px 0}
-#hist li{display:flex;gap:6px}
-#hist li button:first-child{flex:1;min-width:0}
-#hist li .del{width:48px;flex:none;text-align:center}
-#hist .empty{justify-content:center;color:var(--sub);padding:12px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -51,10 +46,14 @@ footer a{color:inherit}
 #paste{width:100%;height:48px;margin-top:10px;font-size:1rem}
 #pasteInput{width:100%;font:inherit;font-size:1.1rem;padding:10px;margin-bottom:10px;border:2px solid var(--eq);border-radius:12px;background:var(--key);color:var(--ink)}
 #pasteBox button{margin-top:6px}
-#hist li button:first-child{padding:8px}
-#hist span,#hist strong{display:block;overflow-wrap:anywhere}
-#hist .hx{padding:0 6px 6px;font-size:.95rem;color:var(--sub);text-align:left}
-#hist .hr{padding:8px 10px;border-radius:12px;background:#ffeee4;color:#5a3626;font-size:1.5rem;text-align:right}
+#hist li{background:var(--card);border-radius:14px;padding:6px 8px 8px;margin-bottom:6px}
+#hist .top{display:flex;align-items:center;gap:4px}
+#hist .hx{flex:1;min-width:0;padding-left:4px;font-size:.9rem;color:var(--sub);overflow-wrap:anywhere}
+#hist .top button{flex:none;height:28px;min-width:28px;padding:0 8px;font-size:.8rem;border-radius:8px}
+#hist .hr{display:block;width:100%;height:auto;margin-top:4px;padding:6px 10px;border-radius:10px;background:#ffeee4;color:#5a3626;font-size:1.3rem;font-weight:600;text-align:right;overflow-wrap:anywhere}
+#hist .empty{text-align:center;color:var(--sub);padding:12px}
+#editing{font-size:.85rem;color:var(--sub);margin:0}
+#editing[hidden]{display:none}
 #exp span.cur{box-shadow:2px 0 0 var(--ink)}
 #exp.start span:first-child{box-shadow:-2px 0 0 var(--ink)}
 #info{max-height:80vh;overflow-y:auto}
@@ -67,6 +66,7 @@ footer a{color:inherit}
 <button id="install"><img src="icon-192.png" alt="">앱 설치</button>
 <dialog id="guide"><p id="msg"></p><button onclick="guide.close()">확인</button></dialog>
 <div class="calc">
+<p id="editing" hidden>기록 수정 중 · 고친 뒤 = 를 누르면 저장돼요 (C: 취소)</p>
 <div id="exp"></div>
 <div id="out" aria-live="polite">0</div>
 <div class="keys" id="keys"></div>
@@ -111,7 +111,7 @@ const neg=a=>[-a[0],a[1]];
 const mul=(a,b)=>frac(a[0]*b[0],a[1]*b[1]);
 const div=(a,b)=>{if(!b[0])throw 0;return frac(a[0]*b[1],a[1]*b[0])};
 function num(t){
-  if(t.endsWith('…'))return exact[t.replace('−','')];
+  if(t.endsWith('…'))return exact[t]||num(t.slice(0,-1));
   const [m,x='0']=t.split('e'),[i,f='']=m.split('.'),k=Number(x)-f.length;
   const n=BigInt((i||'0')+f);
   return k<0?frac(n,10n**BigInt(-k)):[n*10n**BigInt(k),1n];
@@ -161,7 +161,8 @@ function fmt([n,d]){
 // 화면에 보일 때만 세 자리마다 쉼표 (소수점 아래는 그대로)
 const comma=t=>String(t).replace(/(\d+)(\.[\d…]*)?/g,(_,i,f='')=>i.replace(/\B(?=(\d{3})+$)/g,',')+f);
 // cur: 수정할 위치 (null이면 맨 뒤), last: 방금 계산한 식
-let cur=null,last='';
+let cur=null,last='',editing=null;
+function setEditing(x){editing=x;$('editing').hidden=!x}
 const N='−?(\\d+(\\.\\d*)?(e[+-]?\\d+)?…?|\\.\\d+)%*';
 const valid=t=>new RegExp('^'+N+'([÷×+−]'+N+')*$').test(t);
 function render(){
@@ -178,6 +179,7 @@ function render(){
   $('exp').replaceChildren(...nodes);
 }
 function press(k){
+  if(k==='C')setEditing(null);
   if(k==='C'||k==='='||cur===null){if(k==='C'||k==='=')cur=null;type(k);if(!done)render();return}
   let head=e.slice(0,cur);const tail=e.slice(cur);
   if(k==='⌫')head=head.replace(/(\d+\.\d+…|.)$/,'');
@@ -204,7 +206,9 @@ function type(k){
     if(!v){show();return}
     const r=fmt(v);
     const x=exact[r.replace('−','')];
-    log=[[e,r,x?x.join('/'):''],...log].slice(0,100);
+    const item=[e,r,x?x.join('/'):''],at=log.indexOf(editing);
+    if(at<0)log=[item,...log].slice(0,100);else log[at]=item;
+    setEditing(null);
     save();
     $('exp').textContent=comma(e)+' =';$('out').textContent=comma(r);
     e=r;done=true;return;
@@ -284,16 +288,20 @@ function history(){
   $('toggle').textContent=($('panel').hidden?'이전 기록 보기':'이전 기록 닫기')+' ('+log.length+')';
   $('clear').hidden=!log.length;
   $('clear').textContent=sure?'한 번 더 누르면 모두 삭제돼요':'전체 삭제';
-  $('hist').replaceChildren(...log.map(([x,r],i)=>{
-    const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
-    const ex=document.createElement('span'),res=document.createElement('strong');
-    ex.className='hx';ex.textContent=comma(x);
-    res.className='hr';res.textContent=comma(r);
-    b.append(ex,res);
-    b.onclick=()=>recall(r);
-    d.textContent='✕';d.className='del';d.setAttribute('aria-label',comma(x)+' 기록 삭제');
-    d.onclick=()=>{log.splice(i,1);save()};
-    li.append(b,d);return li;
+  $('hist').replaceChildren(...log.map((item,i)=>{
+    const [x,r]=item;
+    const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+    const li=make('li','',''),top=make('div','top',''),ex=make('span','hx',comma(x));
+    const ed=make('button','','수정'),d=make('button','','✕'),res=make('button','hr',comma(r));
+    ed.setAttribute('aria-label',comma(x)+' 기록 수정');
+    ed.onclick=()=>{
+      setEditing(item);e=x;cur=null;done=false;show();
+      $('exp').scrollIntoView({behavior:'smooth',block:'center'});
+    };
+    d.setAttribute('aria-label',comma(x)+' 기록 삭제');
+    d.onclick=()=>{if(editing===item)setEditing(null);log.splice(i,1);save()};
+    res.onclick=()=>recall(r);
+    top.append(ex,ed,d);li.append(top,res);return li;
   }));
   if(!log.length){const li=document.createElement('li');li.className='empty';li.textContent='저장된 기록이 없어요';$('hist').append(li)}
 }
