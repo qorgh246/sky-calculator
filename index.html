@@ -21,16 +21,6 @@ button:active{filter:brightness(.93)}
 button:focus-visible{outline:3px solid var(--ink)}
 .op{background:var(--op)}
 .eq{background:var(--eq);grid-column:span 2}
-#hist{list-style:none;padding:0;margin:16px 0}
-#hist button{width:100%;height:auto;padding:10px 14px;margin-bottom:6px;font-size:1rem;text-align:right;background:var(--card);overflow-wrap:anywhere}
-#toggle,#clear{width:100%;height:48px;font-size:1rem;background:var(--card)}
-#toggle{margin-top:14px}
-#panel[hidden],#clear[hidden]{display:none}
-#hist{max-height:300px;overflow-y:auto;margin:10px 0}
-#hist li{display:flex;gap:6px}
-#hist li button:first-child{flex:1;min-width:0}
-#hist li .del{width:48px;flex:none;text-align:center}
-#hist .empty{justify-content:center;color:var(--sub);padding:12px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -52,16 +42,32 @@ footer a{color:inherit}
 #paste{width:100%;height:48px;margin-top:10px;font-size:1rem}
 #pasteInput{width:100%;font:inherit;font-size:1.1rem;padding:10px;margin-bottom:10px;border:2px solid var(--eq);border-radius:12px;background:var(--key);color:var(--ink)}
 #pasteBox button{margin-top:6px}
-#hist li button:first-child{padding:8px}
-#hist span,#hist strong{display:block;overflow-wrap:anywhere}
-#hist .hx{padding:0 6px 6px;font-size:.95rem;color:var(--sub);text-align:left}
-#hist .hr{padding:8px 10px;border-radius:12px;background:#ffeee4;color:#5a3626;font-size:1.5rem;text-align:right}
 #exp{font-size:1.4rem;cursor:text}
 #exp .cur{display:inline-block;width:2px;height:1.2em;margin:0 -1px;vertical-align:text-bottom;background:var(--ink)}
-#hist li .edit{width:52px;flex:none;text-align:center;font-size:.9rem}
 #info{max-height:80vh;overflow-y:auto}
 #info h2{font-size:1.1rem;margin:0 0 8px}
 #info p{font-size:.95rem;overflow-wrap:anywhere}
+/* 이전 기록: 한 카드 안에 얇은 줄 목록 */
+#toggle{width:100%;height:46px;margin-top:12px;font-size:.95rem;background:var(--card);border-radius:14px}
+#panel[hidden],#clear[hidden]{display:none}
+#hist{list-style:none;margin:8px 0 0;padding:0 8px 0 14px;background:var(--card);border-radius:16px;max-height:320px;overflow-y:auto}
+#hist li{display:flex;align-items:center;gap:4px;padding:6px 0}
+#hist li+li{border-top:1px solid var(--op)}
+#hist li button{height:36px;border-radius:10px;font-size:.8rem}
+#hist li button:first-child{flex:1;min-width:0;height:auto;padding:2px 8px 2px 0;background:none;text-align:right}
+#hist span,#hist strong{display:block;overflow-wrap:anywhere;line-height:1.35}
+#hist .hx{font-size:.85rem;color:var(--sub)}
+#hist .hr{font-size:1.2rem;font-weight:600}
+#hist li .edit{flex:none;width:44px;background:var(--op)}
+#hist li .del{flex:none;width:36px;background:none;color:var(--sub)}
+#hist .empty{justify-content:center;color:var(--sub);padding:14px 0;font-size:.9rem}
+#clear{display:block;width:auto;height:36px;margin:6px 0 0 auto;padding:0 12px;font-size:.85rem;color:var(--sub);background:none}
+/* 약관 창: 단어 단위 줄바꿈 + 줄 길이 맞추기 */
+#info{width:calc(100% - 32px);max-width:360px;padding:22px 18px}
+#info p{margin:0 0 10px;line-height:1.6;word-break:keep-all;text-wrap:balance}
+#infoBody{margin-bottom:14px}
+footer{margin-top:20px;word-break:keep-all}
+footer nav{gap:4px 12px}
 </style>
 </head>
 <body>
